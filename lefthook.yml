@@ -1,0 +1,14 @@
+# Runs on every commit. Install the hooks with `npx lefthook install` (done by `npm install`).
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: '*.{js,ts,svelte,json,md,css,html,yml}'
+      run: npx prettier --check {staged_files}
+    lint:
+      glob: '*.{js,ts,svelte}'
+      run: npx eslint {staged_files}
+    check:
+      run: npm run check
+    test:
+      run: npm test

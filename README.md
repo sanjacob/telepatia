@@ -1,11 +1,34 @@
 # Telepatía
 
-SvelteKit app (Svelte 5, TypeScript, Vite), scaffolded with [`sv`](https://github.com/sveltejs/cli).
+Watch YouTube videos together, in sync. Make a room, share its link, and everyone in it shares play, pause and seek. Each browser keeps itself on the room's shared clock: it speeds up or slows down by up to 10% to close small gaps, jumps for big ones, and the whole room pauses with "Waiting for …" while anyone is still loading.
+
+The server downloads each video once with yt-dlp and streams it to every viewer.
 
 ## Requirements
 
 - Node.js 22 or newer (see `.nvmrc`)
 - npm
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org) on the server's `PATH`
+
+## Configuration
+
+| Variable          | Default        | Purpose                                                                                                                          |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `MEDIA_CACHE_DIR` | `.cache/media` | Where downloaded videos are kept                                                                                                 |
+| `YT_DLP`          | `yt-dlp`       | Path to the yt-dlp binary                                                                                                        |
+| `PORT`, `HOST`    | `3000`, all    | Where `npm start` listens (production only)                                                                                      |
+| `ORIGIN`          | none           | Public URL, e.g. `https://watch.example.com`. Required in production, or creating a room fails SvelteKit's cross-site form check |
+
+Rooms live in memory, so restarting the server clears them. Downloaded videos stay in the cache.
+
+## How it fits together
+
+- `src/lib/sync`: pure logic shared by server and browser. The timeline (`playback.ts`), clock offset estimation (`clock.ts`), drift steering (`controller.ts`) and stall debouncing (`stall.ts`).
+- `src/lib/rooms`: the room, which is the single authority for members, videos and the timeline, and the registry of rooms.
+- `src/lib/protocol.ts`: the WebSocket messages and their validation.
+- `src/lib/server`: the yt-dlp media library, HTTP Range parsing, the WebSocket gateway and the app singleton.
+- `src/lib/client`: the browser connection, the timeline follower for the video element, and the theatre UI.
+- `socket-server.js`: accepts WebSocket upgrades for both the Vite dev server and `server.js`, the production entry.
 
 ## Getting started
 
@@ -34,6 +57,12 @@ More integrations (Tailwind, Vitest, Playwright, Drizzle, etc.) can be added wit
 npx sv add
 ```
 
+A lefthook pre-commit hook runs formatting, lint, type checks and tests. `npm install` installs it. CI runs the same checks and a build.
+
 ## Deploying
 
-The project uses `@sveltejs/adapter-auto`. Swap it for a specific [adapter](https://svelte.dev/docs/kit/adapters) once a deploy target is chosen.
+```sh
+npm ci && npm run build && npm start
+```
+
+It needs one long-running Node process, because rooms and WebSockets live in memory. Serverless hosts won't work.
