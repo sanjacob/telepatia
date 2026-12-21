@@ -12,6 +12,7 @@
 	import { RoomConnection } from './connection.svelte';
 	import Drawer from './Drawer.svelte';
 	import { followTimeline } from './player';
+	import { attachSource } from './source';
 
 	let { roomId, name }: { roomId: string; name: string } = $props();
 
@@ -33,7 +34,13 @@
 	const current = $derived(room?.videos.find((v) => v.id === room.current) ?? null);
 	const src = $derived(current?.status.kind === 'ready' ? current.status.src : null);
 	const duration = $derived(current?.status.kind === 'ready' ? current.status.duration : 0);
-	const position = $derived(room ? Math.min(positionAt(room.timeline, now), duration) : 0);
+	const format = $derived(current?.status.kind === 'ready' ? current.status.format : 'file');
+	const position = $derived.by(() => {
+		if (!room) return 0;
+		const at = positionAt(room.timeline, now);
+		return duration > 0 ? Math.min(at, duration) : at;
+	});
+	const choices = $derived(current?.status.kind === 'choosing' ? current.status.options : null);
 	const waitingNames = $derived(
 		room
 			? room.waitingFor.map((id) =>
@@ -47,6 +54,11 @@
 		if (current.status.kind === 'failed') return current.status.reason;
 		if (room.playing && waitingNames.length > 0) return `Waiting for ${waitingNames.join(', ')}…`;
 		return null;
+	});
+
+	// Load the current video into the element, through hls.js when needed.
+	$effect(() => {
+		if (video && src) return attachSource(video, src, format);
 	});
 
 	// Follow the shared timeline whenever a video element exists.
@@ -77,6 +89,11 @@
 		});
 		return () => cancelAnimationFrame(frame);
 	});
+
+	function formatBytes(bytes: number): string {
+		const gb = bytes / 1024 ** 3;
+		return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+	}
 
 	function showControls() {
 		controlsVisible = true;
@@ -118,8 +135,7 @@
 	role="presentation"
 >
 	{#if src}
-		<!-- svelte-ignore a11y_media_has_caption -->
-		<video bind:this={video} {src} preload="auto" playsinline></video>
+		<video bind:this={video} preload="auto" playsinline></video>
 	{/if}
 
 	{#if connection.status === 'not-found'}
@@ -138,10 +154,23 @@
 			<input
 				class="url"
 				bind:value={urlDraft}
-				placeholder="Paste a YouTube link"
-				aria-label="YouTube link"
+				placeholder="Paste a YouTube, magnet or file link"
+				aria-label="Video link"
 			/>
 		</form>
+	{:else if choices}
+		<div class="centre choices">
+			<p class="dim">Which one?</p>
+			{#each choices as option (option.id)}
+				<button
+					class="plain"
+					onclick={() =>
+						connection.send({ type: 'choose', videoId: current.id, optionId: option.id })}
+				>
+					{option.name} <span class="size">{formatBytes(option.bytes)}</span>
+				</button>
+			{/each}
+		</div>
 	{:else if blocked}
 		<button class="centre plain" onclick={unblock}>Click to join playback</button>
 	{:else if waitingText}
@@ -257,6 +286,24 @@
 	}
 	.plain:hover {
 		opacity: 1;
+	}
+	.choices {
+		display: grid;
+		gap: 0.25rem;
+		max-height: 70vh;
+		overflow-y: auto;
+	}
+	.choices .plain {
+		text-align: left;
+		padding: 0.5rem 1rem;
+	}
+	.choices .plain:hover {
+		background: #151412;
+	}
+	.size {
+		color: #8a857c;
+		font-size: 0.8rem;
+		margin-left: 0.75rem;
 	}
 	.notices {
 		position: absolute;

@@ -11,6 +11,7 @@ describe('parseClientMessage', () => {
 		{ type: 'seek', position: 30.5 },
 		{ type: 'load', url: 'https://youtu.be/dQw4w9WgXcQ' },
 		{ type: 'switch', videoId: 'v1' },
+		{ type: 'choose', videoId: 'v1', optionId: '3' },
 		{ type: 'setQuality', quality: 720 },
 		{ type: 'stalled' },
 		{ type: 'ready' }
@@ -34,6 +35,7 @@ describe('parseClientMessage', () => {
 		['an unsupported quality', JSON.stringify({ type: 'setQuality', quality: 999 })],
 		['a missing url', JSON.stringify({ type: 'load' })],
 		['a missing videoId', JSON.stringify({ type: 'switch' })],
+		['a choice without an option', JSON.stringify({ type: 'choose', videoId: 'v1' })],
 		['a non-numeric ping', JSON.stringify({ type: 'ping', sent: 'now' })]
 	])('rejects %s', (_, raw) => {
 		expect(parseClientMessage(raw)).toBeNull();

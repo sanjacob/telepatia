@@ -30,7 +30,10 @@ class FakeSocket implements Socket {
 	}
 }
 
-const media: MediaLibrary = { fetch: () => new Promise(() => {}), pathFor: () => null };
+const media: MediaLibrary = {
+	fetch: () => new Promise(() => {}),
+	serve: () => Promise.resolve(null)
+};
 
 let registry: RoomRegistry;
 let gateway: Gateway;

@@ -20,9 +20,26 @@ export interface Member {
 	readonly name: string;
 }
 
+/** How the browser loads a video: one progressive file, or an HLS playlist. */
+export type MediaFormat = 'file' | 'hls';
+
+/** One video a member can pick when a link holds several, such as a torrent. */
+export interface FileOption {
+	readonly id: string;
+	readonly name: string;
+	readonly bytes: number;
+}
+
 export type VideoStatus =
 	| { readonly kind: 'fetching' }
-	| { readonly kind: 'ready'; readonly src: string; readonly duration: Seconds }
+	/** Waiting for a member to pick which video to play. */
+	| { readonly kind: 'choosing'; readonly options: readonly FileOption[] }
+	| {
+			readonly kind: 'ready';
+			readonly src: string;
+			readonly format: MediaFormat;
+			readonly duration: Seconds;
+	  }
 	| { readonly kind: 'failed'; readonly reason: string };
 
 export interface Video {

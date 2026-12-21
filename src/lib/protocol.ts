@@ -18,6 +18,8 @@ export type RoomCommand =
 	| { readonly type: 'seek'; readonly position: Seconds }
 	| { readonly type: 'load'; readonly url: string }
 	| { readonly type: 'switch'; readonly videoId: VideoId }
+	/** Picks which of a video's options to play, when it is choosing. */
+	| { readonly type: 'choose'; readonly videoId: VideoId; readonly optionId: string }
 	| { readonly type: 'setQuality'; readonly quality: Quality }
 	| { readonly type: 'stalled' }
 	| { readonly type: 'ready' };
@@ -62,6 +64,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 			return isNonEmptyString(data.url) ? { type: 'load', url: data.url } : null;
 		case 'switch':
 			return isNonEmptyString(data.videoId) ? { type: 'switch', videoId: data.videoId } : null;
+		case 'choose':
+			return isNonEmptyString(data.videoId) && isNonEmptyString(data.optionId)
+				? { type: 'choose', videoId: data.videoId, optionId: data.optionId }
+				: null;
 		case 'setQuality':
 			return isQuality(data.quality) ? { type: 'setQuality', quality: data.quality } : null;
 		default:

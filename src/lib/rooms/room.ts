@@ -56,6 +56,8 @@ interface VideoEntry {
 	requestedQuality: Quality | null;
 	/** Increments per fetch so that a superseded fetch's result is ignored. */
 	fetchToken: number;
+	/** Which of the source's options members picked, if it offered a choice. */
+	choice?: string;
 }
 
 export class Room {
@@ -102,7 +104,8 @@ export class Room {
 	 * `play` at or past the end restarts from 0.
 	 * `load` adds the video, makes it current and starts fetching it; the room waits until it is ready.
 	 * `switch` saves the current position and resumes the other video where it was left.
-	 * `setQuality` refetches the current video at the new quality.
+	 * `choose` picks one of a choosing video's options and fetches it.
+	 * `setQuality` refetches the current video at the new quality, keeping any choice.
 	 * Invalid commands (unknown video, unknown member) send that member an error and change nothing.
 	 */
 	handle(memberId: MemberId, command: RoomCommand): void {
@@ -137,6 +140,17 @@ export class Room {
 				}
 				this.#makeCurrent(video);
 				this.#notify(`${member.name} switched to ${video.title}`);
+				break;
+			}
+			case 'choose': {
+				const video = this.#videos.find((v) => v.id === command.videoId);
+				if (video?.status.kind !== 'choosing') {
+					member.send({ type: 'error', message: 'That video is not waiting for a choice' });
+					return;
+				}
+				video.choice = command.optionId;
+				this.#fetch(video);
+				this.#notify(`${member.name} chose a file`);
 				break;
 			}
 			case 'setQuality':
@@ -210,12 +224,22 @@ export class Room {
 		const quality = this.#quality;
 		video.requestedQuality = quality;
 		video.status = { kind: 'fetching' };
-		this.#deps.media.fetch(video.url, quality).then(
-			(info) => {
+		this.#deps.media.fetch(video.url, quality, video.choice).then(
+			(result) => {
 				if (video.fetchToken !== token) return;
-				video.title = info.title;
-				video.status = { kind: 'ready', src: mediaSrc(info.key), duration: info.duration };
-				if (video === this.#current) this.#awaitEveryone();
+				if (result.kind === 'choose') {
+					video.status = { kind: 'choosing', options: result.options };
+				} else {
+					const { media } = result;
+					video.title = media.title;
+					video.status = {
+						kind: 'ready',
+						src: mediaSrc(media),
+						format: media.format,
+						duration: media.duration
+					};
+					if (video === this.#current) this.#awaitEveryone();
+				}
 				this.#settle();
 			},
 			(error: unknown) => {
@@ -248,9 +272,10 @@ export class Room {
 		for (const { send } of this.#members.values()) send(message);
 	}
 
+	/** The current video's duration, or null when it is not ready or the source did not know it. */
 	#duration(): Seconds | null {
 		const status = this.#current?.status;
-		return status?.kind === 'ready' ? status.duration : null;
+		return status?.kind === 'ready' && status.duration > 0 ? status.duration : null;
 	}
 
 	#atEnd(): boolean {
