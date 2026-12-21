@@ -86,5 +86,35 @@ export interface ApiOptions {
 
 /** @throws RealDebridError for any non-2xx answer. */
 export function createRealDebridApi(options: ApiOptions): RealDebridApi {
-	throw new Error('not implemented');
+	const { token, fetch: doFetch = fetch, base = API_BASE } = options;
+	const id = (value: string) => encodeURIComponent(value);
+
+	async function call<T>(path: string, form?: Record<string, string>): Promise<T> {
+		const response = await doFetch(`${base}${path}`, {
+			method: form ? 'POST' : 'GET',
+			headers: {
+				authorization: `Bearer ${token}`,
+				...(form && { 'content-type': 'application/x-www-form-urlencoded' })
+			},
+			body: form ? new URLSearchParams(form).toString() : undefined
+		});
+		if (!response.ok) {
+			const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+			const message = typeof body.error === 'string' ? body.error : `HTTP ${response.status}`;
+			throw new RealDebridError(response.status, message);
+		}
+		return (response.status === 204 ? undefined : await response.json()) as T;
+	}
+
+	return {
+		addMagnet: async (magnet) => (await call<{ id: string }>('/torrents/addMagnet', { magnet })).id,
+		torrentInfo: (torrentId) => call(`/torrents/info/${id(torrentId)}`),
+		selectFiles: (torrentId, fileIds) =>
+			call(`/torrents/selectFiles/${id(torrentId)}`, {
+				files: fileIds === 'all' ? 'all' : fileIds.join(',')
+			}),
+		unrestrict: (link) => call('/unrestrict/link', { link }),
+		mediaInfos: (downloadId) => call(`/streaming/mediaInfos/${id(downloadId)}`),
+		transcode: (downloadId) => call(`/streaming/transcode/${id(downloadId)}`)
+	};
 }

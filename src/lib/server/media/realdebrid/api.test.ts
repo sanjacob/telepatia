@@ -14,7 +14,7 @@ function fakeFetch(status: number, body: unknown) {
 
 function call(mock: ReturnType<typeof fakeFetch>) {
 	const [url, init] = mock.mock.calls[0];
-	return { url: String(url), init: init! };
+	return { url: url as string, init: init! };
 }
 
 describe('createRealDebridApi', () => {
@@ -33,7 +33,7 @@ describe('createRealDebridApi', () => {
 		const { url, init } = call(fetch);
 		expect(url).toBe('https://rd/torrents/addMagnet');
 		expect(init.method).toBe('POST');
-		expect(String(init.body)).toBe(
+		expect(init.body as string).toBe(
 			new URLSearchParams({ magnet: 'magnet:?xt=urn:btih:abc' }).toString()
 		);
 	});
@@ -43,7 +43,7 @@ describe('createRealDebridApi', () => {
 		await createRealDebridApi({ token: 't', fetch, base: 'https://rd' }).selectFiles('T1', [2, 5]);
 		const { url, init } = call(fetch);
 		expect(url).toBe('https://rd/torrents/selectFiles/T1');
-		expect(String(init.body)).toBe('files=2%2C5');
+		expect(init.body as string).toBe('files=2%2C5');
 	});
 
 	it('unrestricts a link', async () => {

@@ -75,7 +75,7 @@ beforeEach(() => {
 	api = new FakeApi();
 	responses = new Map();
 	upstream = vi.fn<typeof fetch>((input) => {
-		const url = String(input);
+		const url = input as string;
 		const respond = responses.get(url.split('?')[0]);
 		return Promise.resolve(respond ? respond() : new Response('missing', { status: 404 }));
 	});
