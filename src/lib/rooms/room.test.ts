@@ -1,28 +1,49 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ServerMessage } from '../protocol';
-import { MediaError, type MediaInfo, type MediaLibrary } from '../server/media/library';
+import { MediaError, type FetchResult, type MediaLibrary } from '../server/media/library';
 import { positionAt } from '../sync/playback';
 import type { Quality, RoomSnapshot } from './model';
 import { Room } from './room';
 
 /** A media library whose downloads finish when the test says so. */
 class FakeMedia implements MediaLibrary {
-	pending: { url: string; quality: Quality; finish: () => void; fail: () => void }[] = [];
+	pending: {
+		url: string;
+		quality: Quality;
+		choice?: string;
+		finish: () => void;
+		offer: (ids: string[]) => void;
+		fail: () => void;
+	}[] = [];
 
-	fetch(url: string, quality: Quality): Promise<MediaInfo> {
+	fetch(url: string, quality: Quality, choice?: string): Promise<FetchResult> {
 		return new Promise((resolve, reject) => {
 			this.pending.push({
 				url,
 				quality,
+				choice,
 				finish: () =>
-					resolve({ key: `${url}-${quality}`, title: `Title of ${url}`, duration: 100 }),
+					resolve({
+						kind: 'ready',
+						media: {
+							key: `${url}${choice ? `#${choice}` : ''}-${quality}`,
+							title: `Title of ${url}`,
+							duration: 100,
+							format: 'file'
+						}
+					}),
+				offer: (ids) =>
+					resolve({
+						kind: 'choose',
+						options: ids.map((id) => ({ id, name: `${id}.mkv`, bytes: 1 }))
+					}),
 				fail: () => reject(new MediaError('no such video'))
 			});
 		});
 	}
 
-	pathFor(): string | null {
-		return null;
+	serve(): Promise<Response | null> {
+		return Promise.resolve(null);
 	}
 
 	/** Finishes every pending download and lets the room react. */
@@ -136,7 +157,7 @@ describe('loading videos', () => {
 		await media.finishAll();
 		expect(ana.client.room.videos[0]).toMatchObject({
 			title: 'Title of u1',
-			status: { kind: 'ready', src: '/media/u1-1080', duration: 100 }
+			status: { kind: 'ready', src: '/media/u1-1080', format: 'file', duration: 100 }
 		});
 		expect(ana.client.room.preparing).toBe(false);
 	});
@@ -288,6 +309,48 @@ describe('quality', () => {
 		stale.finish();
 		await flush();
 		expect(ana.client.room.videos[0].status).toMatchObject({ src: '/media/u1-480' });
+	});
+});
+
+describe('choosing', () => {
+	it('asks members to choose, then fetches the choice', async () => {
+		const ana = join('Ana');
+		room.handle(ana.id, { type: 'load', url: 'magnet' });
+		media.pending.splice(0)[0].offer(['a', 'b']);
+		await flush();
+		const video = ana.client.room.videos[0];
+		expect(video.status).toEqual({
+			kind: 'choosing',
+			options: [
+				{ id: 'a', name: 'a.mkv', bytes: 1 },
+				{ id: 'b', name: 'b.mkv', bytes: 1 }
+			]
+		});
+		expect(ana.client.room.preparing).toBe(false);
+
+		room.handle(ana.id, { type: 'choose', videoId: video.id, optionId: 'b' });
+		expect(ana.client.room.videos[0].status).toEqual({ kind: 'fetching' });
+		expect(media.pending[0]).toMatchObject({ url: 'magnet', choice: 'b' });
+		await media.finishAll();
+		expect(ana.client.room.videos[0].status).toMatchObject({ src: '/media/magnet#b-1080' });
+	});
+
+	it('keeps the choice when the quality changes', async () => {
+		const ana = join('Ana');
+		room.handle(ana.id, { type: 'load', url: 'magnet' });
+		media.pending.splice(0)[0].offer(['a', 'b']);
+		await flush();
+		room.handle(ana.id, { type: 'choose', videoId: ana.client.room.videos[0].id, optionId: 'a' });
+		await media.finishAll();
+		room.handle(ana.id, { type: 'setQuality', quality: 720 });
+		expect(media.pending[0]).toMatchObject({ choice: 'a', quality: 720 });
+	});
+
+	it('rejects choices for videos that are not choosing', async () => {
+		const ana = join('Ana');
+		await loadReady(ana.id, 'u1', ana.id);
+		room.handle(ana.id, { type: 'choose', videoId: ana.client.room.videos[0].id, optionId: 'x' });
+		expect(ana.client.errors).toHaveLength(1);
 	});
 });
 

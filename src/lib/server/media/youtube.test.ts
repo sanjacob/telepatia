@@ -63,10 +63,12 @@ function fakeLibrary(cached: string[] = []) {
 describe('createYoutubeLibrary', () => {
 	it('downloads and reports the media', async () => {
 		const { library, files } = fakeLibrary();
-		const info = await library.fetch(`https://youtu.be/${ID}`, 720);
-		expect(info).toEqual({ key: `${ID}-720`, title: 'Never Gonna', duration: 213 });
-		expect(files.has(`/cache/${ID}-720.mp4`)).toBe(true);
-		expect(library.pathFor(info.key)).toBe(`/cache/${ID}-720.mp4`);
+		const result = await library.fetch(`https://youtu.be/${ID}`, 720);
+		expect(result).toEqual({
+			kind: 'ready',
+			media: { key: `yt-${ID}-720`, title: 'Never Gonna', duration: 213, format: 'file' }
+		});
+		expect(files.has(`/cache/yt-${ID}-720.mp4`)).toBe(true);
 	});
 
 	it('passes the URL after -- so it cannot be read as an option', async () => {
@@ -78,7 +80,7 @@ describe('createYoutubeLibrary', () => {
 	});
 
 	it('skips the download when cached', async () => {
-		const { library, run } = fakeLibrary([`/cache/${ID}-1080.mp4`]);
+		const { library, run } = fakeLibrary([`/cache/yt-${ID}-1080.mp4`]);
 		await library.fetch(`https://youtu.be/${ID}`, 1080);
 		expect(run.mock.calls.filter(([, args]) => !args.includes('--dump-json'))).toHaveLength(0);
 	});
@@ -106,10 +108,18 @@ describe('createYoutubeLibrary', () => {
 		await expect(library.fetch(`https://youtu.be/${ID}`, 720)).rejects.toBeInstanceOf(MediaError);
 	});
 
-	it('refuses keys that could escape the cache', () => {
-		const { library } = fakeLibrary([`/cache/${ID}-720.mp4`]);
-		expect(library.pathFor('../etc/passwd')).toBeNull();
-		expect(library.pathFor(`${ID}-999`)).toBeNull();
-		expect(library.pathFor(`${ID}-480`)).toBeNull();
+	it('accepts only YouTube video links', () => {
+		const { library } = fakeLibrary();
+		expect(library.prefix).toBe('yt');
+		expect(library.accepts(`https://youtu.be/${ID}`)).toBe(true);
+		expect(library.accepts('https://vimeo.com/1')).toBe(false);
+	});
+
+	it('refuses keys that could escape the cache, or that it has not cached', async () => {
+		const { library } = fakeLibrary([`/cache/yt-${ID}-720.mp4`]);
+		expect(await library.serve('yt-../etc/passwd', '', null)).toBeNull();
+		expect(await library.serve(`yt-${ID}-999`, '', null)).toBeNull();
+		expect(await library.serve(`yt-${ID}-480`, '', null)).toBeNull();
+		expect(await library.serve(`yt-${ID}-720`, 'segment', null)).toBeNull();
 	});
 });

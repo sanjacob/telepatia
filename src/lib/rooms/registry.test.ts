@@ -4,7 +4,7 @@ import { RoomRegistry } from './registry';
 
 const media: MediaLibrary = {
 	fetch: () => Promise.reject(new Error('unused')),
-	pathFor: () => null
+	serve: () => Promise.resolve(null)
 };
 
 describe('RoomRegistry', () => {
