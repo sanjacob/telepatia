@@ -20,5 +20,11 @@ export interface PingSample {
  * @throws RangeError when `samples` is empty.
  */
 export function estimateOffset(samples: readonly PingSample[]): number {
-	throw new Error('not implemented');
+	if (samples.length === 0) throw new RangeError('estimateOffset needs at least one sample');
+	const best = samples.reduce((a, b) => (roundTrip(b) < roundTrip(a) ? b : a));
+	return best.serverTime - (best.sent + best.received) / 2;
+}
+
+function roundTrip(sample: PingSample): number {
+	return sample.received - sample.sent;
 }

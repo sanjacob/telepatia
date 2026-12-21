@@ -8,6 +8,9 @@
  */
 export class StallDetector {
 	readonly #delay: number;
+	#state: 'stalled' | 'ready' = 'stalled';
+	/** Client time data went missing, or null while there is data. */
+	#missingSince: number | null = null;
 
 	constructor(delay = 500) {
 		this.#delay = delay;
@@ -18,6 +21,17 @@ export class StallDetector {
 	 * Returns the new state when it changes, otherwise `null`.
 	 */
 	update(now: number, hasData: boolean): 'stalled' | 'ready' | null {
-		throw new Error('not implemented');
+		if (hasData) {
+			this.#missingSince = null;
+			return this.#become('ready');
+		}
+		this.#missingSince ??= now;
+		return now - this.#missingSince >= this.#delay ? this.#become('stalled') : null;
+	}
+
+	#become(state: 'stalled' | 'ready'): 'stalled' | 'ready' | null {
+		if (this.#state === state) return null;
+		this.#state = state;
+		return state;
 	}
 }

@@ -19,12 +19,13 @@ export interface Timeline {
 
 /** A stopped timeline at the start of the video. */
 export function startOfVideo(now: ServerMillis): Timeline {
-	throw new Error('not implemented');
+	return { running: false, position: 0, anchor: now };
 }
 
 /** Position on the timeline at server time `now`. Never negative. */
 export function positionAt(timeline: Timeline, now: ServerMillis): Seconds {
-	throw new Error('not implemented');
+	if (!timeline.running) return timeline.position;
+	return Math.max(0, timeline.position + (now - timeline.anchor) / 1000);
 }
 
 /**
@@ -32,10 +33,11 @@ export function positionAt(timeline: Timeline, now: ServerMillis): Seconds {
  * Returns the same timeline when `running` already matches.
  */
 export function setRunning(timeline: Timeline, running: boolean, now: ServerMillis): Timeline {
-	throw new Error('not implemented');
+	if (timeline.running === running) return timeline;
+	return { running, position: positionAt(timeline, now), anchor: now };
 }
 
 /** Moves the timeline to `position` at `now`, keeping whether it runs. Negative positions clamp to 0. */
 export function seekTo(timeline: Timeline, position: Seconds, now: ServerMillis): Timeline {
-	throw new Error('not implemented');
+	return { running: timeline.running, position: Math.max(0, position), anchor: now };
 }

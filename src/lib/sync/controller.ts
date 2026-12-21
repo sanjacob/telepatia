@@ -59,5 +59,23 @@ export function steer(
 	target: Target,
 	thresholds: Thresholds = DEFAULT_THRESHOLDS
 ): Steering {
-	throw new Error('not implemented');
+	const drift = target.position - observed.currentTime;
+	const offTarget = Math.abs(drift) > thresholds.tolerance;
+
+	if (!target.running) {
+		return offTarget
+			? { playing: false, rate: 1, seek: target.position }
+			: { playing: false, rate: 1 };
+	}
+	if (Math.abs(drift) > thresholds.seekBeyond) {
+		return { playing: true, rate: 1, seek: target.position };
+	}
+	if (!offTarget) return { playing: true, rate: 1 };
+
+	const change = clamp(drift * thresholds.gain, thresholds.maxRateChange);
+	return { playing: true, rate: 1 + change };
+}
+
+function clamp(value: number, limit: number): number {
+	return Math.min(limit, Math.max(-limit, value));
 }
