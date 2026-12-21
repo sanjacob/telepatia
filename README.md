@@ -12,11 +12,12 @@ The server downloads each video once with yt-dlp and streams it to every viewer.
 
 ## Configuration
 
-| Variable          | Default        | Purpose                                     |
-| ----------------- | -------------- | ------------------------------------------- |
-| `MEDIA_CACHE_DIR` | `.cache/media` | Where downloaded videos are kept            |
-| `YT_DLP`          | `yt-dlp`       | Path to the yt-dlp binary                   |
-| `PORT`, `HOST`    | `3000`, all    | Where `npm start` listens (production only) |
+| Variable          | Default        | Purpose                                                                                                                          |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `MEDIA_CACHE_DIR` | `.cache/media` | Where downloaded videos are kept                                                                                                 |
+| `YT_DLP`          | `yt-dlp`       | Path to the yt-dlp binary                                                                                                        |
+| `PORT`, `HOST`    | `3000`, all    | Where `npm start` listens (production only)                                                                                      |
+| `ORIGIN`          | none           | Public URL, e.g. `https://watch.example.com`. Required in production, or creating a room fails SvelteKit's cross-site form check |
 
 Rooms live in memory, so restarting the server clears them. Downloaded videos stay in the cache.
 
