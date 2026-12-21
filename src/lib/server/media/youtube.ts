@@ -1,5 +1,5 @@
 /**
- * MediaLibrary backed by yt-dlp. Downloads one browser-playable MP4 per video
+ * Media source backed by yt-dlp. Downloads one browser-playable MP4 per video
  * and quality into a cache directory, with the index at the front so playback
  * can start before the whole file has been read.
  */
@@ -7,7 +7,8 @@ import { existsSync } from 'node:fs';
 import { rename as renameFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isQuality, type Quality } from '../../rooms/model';
-import { MediaError, type MediaInfo, type MediaLibrary } from './library';
+import { serveFile } from './file';
+import { MediaError, type FetchResult, type MediaSource } from './library';
 
 /** Runs a program with arguments (no shell) and resolves with its stdout. Rejects on a non-zero exit. */
 export type RunProgram = (program: string, args: readonly string[]) => Promise<string>;
@@ -30,7 +31,7 @@ const YOUTUBE_HOSTS = new Set([
 	'music.youtube.com'
 ]);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const MEDIA_KEY = /^([A-Za-z0-9_-]{11})-(\d+)$/;
+const MEDIA_KEY = /^yt-([A-Za-z0-9_-]{11})-(\d+)$/;
 
 /** YouTube's id for a watch, short or embed URL, or `null` if `url` is not a YouTube video. */
 export function youtubeId(url: string): string | null {
@@ -69,7 +70,7 @@ export function formatFor(quality: Quality): string {
 	].join('/');
 }
 
-export function createYoutubeLibrary(options: YoutubeLibraryOptions): MediaLibrary {
+export function createYoutubeLibrary(options: YoutubeLibraryOptions): MediaSource {
 	const { cacheDir, run, ytDlp = 'yt-dlp', exists = existsSync, rename = renameFile } = options;
 	const downloads = new Map<string, Promise<void>>();
 
@@ -118,23 +119,27 @@ export function createYoutubeLibrary(options: YoutubeLibraryOptions): MediaLibra
 	}
 
 	return {
-		async fetch(url, quality): Promise<MediaInfo> {
+		prefix: 'yt',
+
+		accepts: (url) => youtubeId(url) !== null,
+
+		async fetch(url, quality): Promise<FetchResult> {
 			const id = youtubeId(url);
 			if (!id) throw new MediaError('Only YouTube video links are supported');
-			const key = `${id}-${quality}`;
+			const key = `yt-${id}-${quality}`;
 			try {
 				const [info] = await Promise.all([describe(url), downloadOnce(url, quality, key)]);
-				return { key, ...info };
+				return { kind: 'ready', media: { key, ...info, format: 'file' } };
 			} catch (error) {
 				throw new MediaError(`Could not fetch the video: ${messageOf(error)}`);
 			}
 		},
 
-		pathFor(key) {
+		serve(key, path, range) {
 			const match = MEDIA_KEY.exec(key);
-			if (!match || !isQuality(Number(match[2]))) return null;
-			const path = fileFor(key);
-			return exists(path) ? path : null;
+			if (path !== '' || !match || !isQuality(Number(match[2]))) return Promise.resolve(null);
+			const file = fileFor(key);
+			return exists(file) ? serveFile(file, range) : Promise.resolve(null);
 		}
 	};
 }
