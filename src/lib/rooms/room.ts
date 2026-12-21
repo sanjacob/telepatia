@@ -9,6 +9,7 @@
  * ready on the server, and no member is stalled. Anyone stalling freezes it
  * for everyone until they recover.
  */
+import { formatTime } from '../format';
 import type { RoomCommand, ServerMessage } from '../protocol';
 import { mediaSrc, type MediaLibrary } from '../server/media/library';
 import {
@@ -267,12 +268,4 @@ export class Room {
 			savedPosition: live ? positionAt(this.#timeline, now) : video.savedPosition
 		};
 	}
-}
-
-function formatTime(seconds: Seconds): string {
-	const s = Math.floor(seconds);
-	const h = Math.floor(s / 3600);
-	const m = Math.floor((s % 3600) / 60);
-	const ss = String(s % 60).padStart(2, '0');
-	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
