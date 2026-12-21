@@ -1,6 +1,15 @@
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
+import { attachSockets } from './socket-server.js';
+
+/** Serves the app's WebSockets from the dev server too. */
+const sockets: Plugin = {
+	name: 'telepatia-sockets',
+	configureServer(server) {
+		if (server.httpServer) attachSockets(server.httpServer as import('node:http').Server);
+	}
+};
 
 export default defineConfig({
 	plugins: [
@@ -11,7 +20,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter()
-		})
+		}),
+		sockets
 	],
 	test: {
 		include: ['src/**/*.test.ts'],
