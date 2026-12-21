@@ -51,7 +51,9 @@
 				>
 					<span class="title">{video.title}</span>
 					<span class="meta">
-						{#if video.status.kind === 'fetching'}
+						{#if video.status.kind === 'choosing'}
+							choose a file…
+						{:else if video.status.kind === 'fetching'}
 							preparing…
 						{:else if video.status.kind === 'failed'}
 							failed
@@ -71,7 +73,11 @@
 			url = '';
 		}}
 	>
-		<input bind:value={url} placeholder="Add a YouTube link" aria-label="YouTube link" />
+		<input
+			bind:value={url}
+			placeholder="Add a YouTube, magnet or file link"
+			aria-label="Video link"
+		/>
 	</form>
 
 	<label>
