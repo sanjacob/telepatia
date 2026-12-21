@@ -4,15 +4,22 @@
 import { Room, type RoomDeps } from './room';
 
 export class RoomRegistry {
+	readonly #rooms = new Map<string, Room>();
+	readonly #deps: RoomDeps;
+	readonly #newRoomId: () => string;
+
 	constructor(deps: RoomDeps, newRoomId: () => string) {
-		throw new Error('not implemented');
+		this.#deps = deps;
+		this.#newRoomId = newRoomId;
 	}
 
 	create(): Room {
-		throw new Error('not implemented');
+		const room = new Room(this.#newRoomId(), this.#deps);
+		this.#rooms.set(room.id, room);
+		return room;
 	}
 
 	get(id: string): Room | undefined {
-		throw new Error('not implemented');
+		return this.#rooms.get(id);
 	}
 }

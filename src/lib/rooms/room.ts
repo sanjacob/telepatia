@@ -10,9 +10,25 @@
  * for everyone until they recover.
  */
 import type { RoomCommand, ServerMessage } from '../protocol';
-import type { MediaLibrary } from '../server/media/library';
-import type { ServerMillis } from '../sync/playback';
-import type { MemberId, Quality, RoomSnapshot } from './model';
+import { mediaSrc, type MediaLibrary } from '../server/media/library';
+import {
+	positionAt,
+	seekTo,
+	setRunning,
+	startOfVideo,
+	type Seconds,
+	type ServerMillis,
+	type Timeline
+} from '../sync/playback';
+import {
+	DEFAULT_QUALITY,
+	type MemberId,
+	type Quality,
+	type RoomSnapshot,
+	type Video,
+	type VideoId,
+	type VideoStatus
+} from './model';
 
 export interface RoomDeps {
 	readonly media: MediaLibrary;
@@ -24,11 +40,40 @@ export interface RoomDeps {
 /** Delivers one message to one member. */
 export type Send = (message: ServerMessage) => void;
 
+interface MemberEntry {
+	readonly name: string;
+	readonly send: Send;
+}
+
+interface VideoEntry {
+	readonly id: VideoId;
+	readonly url: string;
+	title: string;
+	status: VideoStatus;
+	savedPosition: Seconds;
+	/** Quality of the latest fetch, or null before the first. */
+	requestedQuality: Quality | null;
+	/** Increments per fetch so that a superseded fetch's result is ignored. */
+	fetchToken: number;
+}
+
 export class Room {
 	readonly id: string;
+	readonly #deps: RoomDeps;
+	#quality: Quality;
+	readonly #members = new Map<MemberId, MemberEntry>();
+	/** Members whose video is not ready to play at the timeline's position. */
+	readonly #stalled = new Set<MemberId>();
+	readonly #videos: VideoEntry[] = [];
+	#current: VideoEntry | null = null;
+	#playing = false;
+	#timeline: Timeline;
 
-	constructor(id: string, deps: RoomDeps, quality?: Quality) {
-		throw new Error('not implemented');
+	constructor(id: string, deps: RoomDeps, quality: Quality = DEFAULT_QUALITY) {
+		this.id = id;
+		this.#deps = deps;
+		this.#quality = quality;
+		this.#timeline = startOfVideo(deps.now());
 	}
 
 	/**
@@ -36,12 +81,19 @@ export class Room {
 	 * While a video is current, a new member counts as stalled until they report ready.
 	 */
 	join(name: string, send: Send): MemberId {
-		throw new Error('not implemented');
+		const id = this.#deps.newId();
+		this.#members.set(id, { name, send });
+		if (this.#current) this.#stalled.add(id);
+		send({ type: 'welcome', memberId: id });
+		this.#settle();
+		return id;
 	}
 
 	/** Removes a member. Unknown ids are ignored. */
 	leave(memberId: MemberId): void {
-		throw new Error('not implemented');
+		if (!this.#members.delete(memberId)) return;
+		this.#stalled.delete(memberId);
+		this.#settle();
 	}
 
 	/**
@@ -53,15 +105,176 @@ export class Room {
 	 * Invalid commands (unknown video, unknown member) send that member an error and change nothing.
 	 */
 	handle(memberId: MemberId, command: RoomCommand): void {
-		throw new Error('not implemented');
+		const member = this.#members.get(memberId);
+		if (!member) return;
+
+		switch (command.type) {
+			case 'play':
+				if (this.#atEnd()) this.#timeline = seekTo(this.#timeline, 0, this.#deps.now());
+				this.#playing = true;
+				this.#notify(`${member.name} played`);
+				break;
+			case 'pause':
+				this.#playing = false;
+				this.#notify(`${member.name} paused`);
+				break;
+			case 'seek': {
+				const position = Math.min(command.position, this.#duration() ?? Infinity);
+				this.#timeline = seekTo(this.#timeline, position, this.#deps.now());
+				this.#notify(`${member.name} jumped to ${formatTime(position)}`);
+				break;
+			}
+			case 'load':
+				this.#load(command.url);
+				this.#notify(`${member.name} added a video`);
+				break;
+			case 'switch': {
+				const video = this.#videos.find((v) => v.id === command.videoId);
+				if (!video) {
+					member.send({ type: 'error', message: 'That video is not in this room' });
+					return;
+				}
+				this.#makeCurrent(video);
+				this.#notify(`${member.name} switched to ${video.title}`);
+				break;
+			}
+			case 'setQuality':
+				this.#quality = command.quality;
+				if (this.#current) this.#fetchIfStale(this.#current);
+				this.#notify(`${member.name} set quality to ${command.quality}p`);
+				break;
+			case 'stalled':
+				this.#stalled.add(memberId);
+				break;
+			case 'ready':
+				this.#stalled.delete(memberId);
+				break;
+		}
+		this.#settle();
 	}
 
 	/** The room as members see it now. */
 	snapshot(): RoomSnapshot {
-		throw new Error('not implemented');
+		const now = this.#deps.now();
+		return {
+			id: this.id,
+			quality: this.#quality,
+			members: [...this.#members].map(([id, { name }]) => ({ id, name })),
+			videos: this.#videos.map((v) => this.#describe(v, now)),
+			current: this.#current?.id ?? null,
+			playing: this.#playing,
+			timeline: this.#timeline,
+			waitingFor: [...this.#members]
+				.filter(([id]) => this.#stalled.has(id))
+				.map(([, { name }]) => name),
+			preparing: this.#current?.status.kind === 'fetching'
+		};
 	}
 
 	get isEmpty(): boolean {
-		throw new Error('not implemented');
+		return this.#members.size === 0;
 	}
+
+	#load(url: string): void {
+		const video: VideoEntry = {
+			id: this.#deps.newId(),
+			url,
+			title: url,
+			status: { kind: 'fetching' },
+			savedPosition: 0,
+			requestedQuality: null,
+			fetchToken: 0
+		};
+		this.#videos.push(video);
+		this.#makeCurrent(video);
+	}
+
+	/** Leaves the current video where it is and resumes `video` where it was left. */
+	#makeCurrent(video: VideoEntry): void {
+		const now = this.#deps.now();
+		if (this.#current) this.#current.savedPosition = positionAt(this.#timeline, now);
+		this.#current = video;
+		this.#timeline = seekTo(this.#timeline, video.savedPosition, now);
+		this.#fetchIfStale(video);
+		this.#awaitEveryone();
+	}
+
+	/** Fetches `video` unless it is fetched, or being fetched, at the room's quality. */
+	#fetchIfStale(video: VideoEntry): void {
+		if (video.requestedQuality !== this.#quality || video.status.kind === 'failed') {
+			this.#fetch(video);
+		}
+	}
+
+	#fetch(video: VideoEntry): void {
+		const token = ++video.fetchToken;
+		const quality = this.#quality;
+		video.requestedQuality = quality;
+		video.status = { kind: 'fetching' };
+		this.#deps.media.fetch(video.url, quality).then(
+			(info) => {
+				if (video.fetchToken !== token) return;
+				video.title = info.title;
+				video.status = { kind: 'ready', src: mediaSrc(info.key), duration: info.duration };
+				if (video === this.#current) this.#awaitEveryone();
+				this.#settle();
+			},
+			(error: unknown) => {
+				if (video.fetchToken !== token) return;
+				const reason = error instanceof Error ? error.message : 'Could not fetch the video';
+				video.status = { kind: 'failed', reason };
+				this.#settle();
+			}
+		);
+	}
+
+	/** Every member has to load the current video afresh before the timeline runs again. */
+	#awaitEveryone(): void {
+		for (const id of this.#members.keys()) this.#stalled.add(id);
+	}
+
+	/** Brings the timeline in line with whether it should run, then tells everyone. */
+	#settle(): void {
+		const shouldRun =
+			this.#playing && this.#current?.status.kind === 'ready' && this.#stalled.size === 0;
+		this.#timeline = setRunning(this.#timeline, shouldRun, this.#deps.now());
+		this.#broadcast({ type: 'room', room: this.snapshot() });
+	}
+
+	#notify(text: string): void {
+		this.#broadcast({ type: 'notice', text });
+	}
+
+	#broadcast(message: ServerMessage): void {
+		for (const { send } of this.#members.values()) send(message);
+	}
+
+	#duration(): Seconds | null {
+		const status = this.#current?.status;
+		return status?.kind === 'ready' ? status.duration : null;
+	}
+
+	#atEnd(): boolean {
+		const duration = this.#duration();
+		return duration !== null && positionAt(this.#timeline, this.#deps.now()) >= duration;
+	}
+
+	#describe(video: VideoEntry, now: ServerMillis): Video {
+		const live = video === this.#current;
+		return {
+			id: video.id,
+			url: video.url,
+			title: video.title,
+			status: video.status,
+			savedPosition: live ? positionAt(this.#timeline, now) : video.savedPosition
+		};
+	}
+}
+
+function formatTime(seconds: Seconds): string {
+	const s = Math.floor(seconds);
+	const h = Math.floor(s / 3600);
+	const m = Math.floor((s % 3600) / 60);
+	const ss = String(s % 60).padStart(2, '0');
+	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
