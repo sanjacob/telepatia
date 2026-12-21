@@ -64,6 +64,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 			return isNonEmptyString(data.url) ? { type: 'load', url: data.url } : null;
 		case 'switch':
 			return isNonEmptyString(data.videoId) ? { type: 'switch', videoId: data.videoId } : null;
+		case 'choose':
+			return isNonEmptyString(data.videoId) && isNonEmptyString(data.optionId)
+				? { type: 'choose', videoId: data.videoId, optionId: data.optionId }
+				: null;
 		case 'setQuality':
 			return isQuality(data.quality) ? { type: 'setQuality', quality: data.quality } : null;
 		default:
