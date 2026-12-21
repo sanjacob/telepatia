@@ -18,5 +18,19 @@ export function parseRange(
 	header: string | null,
 	size: number
 ): ByteRange | null | 'unsatisfiable' {
-	throw new Error('not implemented');
+	const match = header?.match(/^bytes=(\d*)-(\d*)$/);
+	if (!match) return null;
+	const [, from, to] = match;
+	if (from === '' && to === '') return null;
+
+	if (from === '') {
+		// Suffix range: the last `to` bytes.
+		const length = Math.min(Number(to), size);
+		return length === 0 ? 'unsatisfiable' : { start: size - length, end: size - 1 };
+	}
+	const start = Number(from);
+	const end = to === '' ? size - 1 : Math.min(Number(to), size - 1);
+	if (start >= size) return 'unsatisfiable';
+	if (end < start) return null;
+	return { start, end };
 }

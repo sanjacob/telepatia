@@ -39,17 +39,17 @@ describe('formatFor', () => {
 
 function fakeLibrary(cached: string[] = []) {
 	const files = new Set(cached);
-	const run = vi.fn<RunProgram>(async (_program, args) => {
+	const run = vi.fn<RunProgram>((_program, args) => {
 		if (args.includes('--dump-json')) {
-			return JSON.stringify({ id: ID, title: 'Never Gonna', duration: 213 });
+			return Promise.resolve(JSON.stringify({ id: ID, title: 'Never Gonna', duration: 213 }));
 		}
-		const out = args[args.indexOf('--output') + 1];
-		files.add(out);
-		return '';
+		files.add(args[args.indexOf('--output') + 1]);
+		return Promise.resolve('');
 	});
-	const rename = vi.fn(async (from: string, to: string) => {
+	const rename = vi.fn((from: string, to: string) => {
 		files.delete(from);
 		files.add(to);
+		return Promise.resolve();
 	});
 	const library = createYoutubeLibrary({
 		cacheDir: '/cache',
