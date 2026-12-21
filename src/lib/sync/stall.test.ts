@@ -42,4 +42,11 @@ describe('StallDetector', () => {
 		expect(d.update(700, false)).toBeNull();
 		expect(d.update(900, false)).toBe('stalled');
 	});
+
+	it('exposes its current state', () => {
+		const d = new StallDetector(500);
+		expect(d.state).toBe('stalled');
+		d.update(0, true);
+		expect(d.state).toBe('ready');
+	});
 });

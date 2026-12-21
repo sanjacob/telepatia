@@ -46,8 +46,8 @@ export interface RoomSnapshot {
 	readonly playing: boolean;
 	/** The clock every client follows. Runs only when playing and nobody is waited for. */
 	readonly timeline: Timeline;
-	/** Names of members whose video is not ready. */
-	readonly waitingFor: readonly string[];
+	/** Members whose video is not ready, in join order. */
+	readonly waitingFor: readonly MemberId[];
 	/** True while the server is still fetching the current video. */
 	readonly preparing: boolean;
 }

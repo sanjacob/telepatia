@@ -16,6 +16,11 @@ export class StallDetector {
 		this.#delay = delay;
 	}
 
+	/** The current debounced state. */
+	get state(): 'stalled' | 'ready' {
+		return this.#state;
+	}
+
 	/**
 	 * Feeds one observation taken at client time `now` (ms).
 	 * Returns the new state when it changes, otherwise `null`.

@@ -104,7 +104,7 @@ describe('membership', () => {
 		const ana = join('Ana');
 		await loadReady(ana.id, 'u1', ana.id);
 		const bo = join('Bo');
-		expect(ana.client.room.waitingFor).toEqual(['Bo']);
+		expect(ana.client.room.waitingFor).toEqual([bo.id]);
 		room.handle(bo.id, { type: 'ready' });
 		expect(ana.client.room.waitingFor).toEqual([]);
 	});
@@ -155,7 +155,7 @@ describe('loading videos', () => {
 		const bo = join('Bo');
 		room.handle(ana.id, { type: 'play' });
 		await loadReady(ana.id, 'u1', ana.id);
-		expect(ana.client.room.waitingFor).toEqual(['Bo']);
+		expect(ana.client.room.waitingFor).toEqual([bo.id]);
 		expect(ana.client.room.timeline.running).toBe(false);
 		room.handle(bo.id, { type: 'ready' });
 		expect(ana.client.room.timeline.running).toBe(true);
@@ -221,7 +221,7 @@ describe('stalls', () => {
 
 		now = 3000;
 		room.handle(bo.id, { type: 'stalled' });
-		expect(ana.client.room.waitingFor).toEqual(['Bo']);
+		expect(ana.client.room.waitingFor).toEqual([bo.id]);
 		expect(ana.client.room.timeline.running).toBe(false);
 		expect(ana.client.room.playing).toBe(true);
 

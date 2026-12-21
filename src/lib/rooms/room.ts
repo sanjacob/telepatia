@@ -164,9 +164,7 @@ export class Room {
 			current: this.#current?.id ?? null,
 			playing: this.#playing,
 			timeline: this.#timeline,
-			waitingFor: [...this.#members]
-				.filter(([id]) => this.#stalled.has(id))
-				.map(([, { name }]) => name),
+			waitingFor: [...this.#members.keys()].filter((id) => this.#stalled.has(id)),
 			preparing: this.#current?.status.kind === 'fetching'
 		};
 	}
